@@ -2,6 +2,7 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import fp from "fastify-plugin";
 import { TrustContextSigner } from "../gateway/session/trust-context";
+import { touchUserLastSeen } from "../utils/user-activity.util";
 
 export interface AuthUser {
     id: string;
@@ -33,6 +34,7 @@ async function authPlugin(app: FastifyInstance) {
                 username: request.trustContext.username,
                 role: request.trustContext.role,
             };
+            touchUserLastSeen(request.user.id);
         }
     });
 }

@@ -21,6 +21,7 @@ import {
 import { battleTimerQueue, JOB_NAMES, createRedisClient } from "@algofight/queue";
 import { userSessionStore } from "../gateway/session/user-session";
 import { googleTokenVerifier } from "../utils/google-auth.util";
+import { touchUserLastSeen } from "../utils/user-activity.util";
 
 export class SocketHandler {
     private readonly userRepo = new PrismaUserRepository();
@@ -312,6 +313,7 @@ export class SocketHandler {
                         rating: userRating,
                         platformCode,
                     });
+                    touchUserLastSeen(userId, true);
 
                     this.send(socket, "authenticated", {
                         userId,
@@ -2011,6 +2013,7 @@ export class SocketHandler {
 
         if (session?.userId) {
             this.connectionManager.unregisterUser(session.userId, socket);
+            touchUserLastSeen(session.userId, true);
         }
         this.socketUsers.delete(socket);
     }

@@ -227,6 +227,15 @@ export class AuthController {
             }
         }
 
+        const now = new Date();
+        user = await (prisma.user as any).update({
+            where: { id: user.id },
+            data: {
+                lastLoginAt: now,
+                lastSeenAt: now,
+            },
+        });
+
         const isAdmin = isAdminEmail(user.email);
         const session = await userSessionStore.createSession({
             userId: user.id,
@@ -310,6 +319,15 @@ export class AuthController {
             user.institutionName = updated.institutionName;
             user.platformCode = updated.platformCode;
         }
+
+        const now = new Date();
+        await prisma.user.update({
+            where: { id: user.id },
+            data: {
+                lastLoginAt: now,
+                lastSeenAt: now,
+            },
+        });
 
         const isAdmin = isAdminEmail(user.email);
         const session = await userSessionStore.createSession({
@@ -463,6 +481,8 @@ export class AuthController {
                 enrollmentNumber: finalManualEnrollment ? finalManualEnrollment.toUpperCase() : null,
                 platformCode,
                 studentIdentityMetadata,
+                lastLoginAt: new Date(),
+                lastSeenAt: new Date(),
             },
         });
 

@@ -158,7 +158,14 @@ export default function ControlHub() {
 
   const [metrics, setMetrics] = useState(null);
   const [users, setUsers] = useState([]);
+  const [usersTotal, setUsersTotal] = useState(0);
   const [search, setSearch] = useState("");
+  const [userFilter, setUserFilter] = useState({
+    dateField: "createdAt",
+    range: "all",
+    startDate: "",
+    endDate: "",
+  });
   const { notify } = useNotification();
 
   // Live Sync & Telemetry State
@@ -292,24 +299,38 @@ export default function ControlHub() {
 
   // 👥 Users Fetch
   const fetchUsers = useCallback(
-    async (query = "") => {
+    async (query = "", filterOverride = null) => {
       if (!adminKey) return;
       try {
-        const path = query
-          ? `/api/admin/users?search=${encodeURIComponent(query)}`
-          : "/api/admin/users";
+        const activeFilter = filterOverride || userFilter;
+        const params = new URLSearchParams();
+        params.set("limit", "200");
+        if (query && query.trim()) params.set("search", query.trim());
+        if (activeFilter?.dateField) params.set("dateField", activeFilter.dateField);
+        if (activeFilter?.range) params.set("range", activeFilter.range);
+        if (activeFilter?.range === "custom") {
+          if (activeFilter.startDate) params.set("startDate", activeFilter.startDate);
+          if (activeFilter.endDate) params.set("endDate", activeFilter.endDate);
+        }
+        const path = `/api/admin/users?${params.toString()}`;
         const res = await fetch(toApiUrl(path), {
           headers: { "x-admin-key": adminKey },
         });
         if (res.ok) {
           const data = await res.json();
-          setUsers(data);
+          if (Array.isArray(data)) {
+            setUsers(data);
+            setUsersTotal(data.length);
+          } else {
+            setUsers(data.users || []);
+            setUsersTotal(data.total ?? (data.users ? data.users.length : 0));
+          }
         }
       } catch (err) {
         console.error("Users fetch failed", err);
       }
     },
-    [adminKey]
+    [adminKey, userFilter]
   );
 
   // 📢 Broadcasts Fetch
@@ -1093,8 +1114,11 @@ export default function ControlHub() {
                 <UsersTab
                   metrics={metrics}
                   users={users}
+                  usersTotal={usersTotal}
                   search={search}
                   setSearch={setSearch}
+                  userFilter={userFilter}
+                  setUserFilter={setUserFilter}
                   handleSearch={handleSearch}
                   fetchUsers={fetchUsers}
                 />

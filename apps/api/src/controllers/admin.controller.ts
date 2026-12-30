@@ -268,9 +268,21 @@ export class AdminController {
         };
     }
 
-    async listPlatformUsers(query: { search?: string; limit?: number }) {
-        const limit = query.limit || 50;
+    async listPlatformUsers(query: {
+        search?: string;
+        limit?: number;
+        dateField?: string;
+        range?: string;
+        startDate?: string;
+        endDate?: string;
+    }) {
+        const limit = Math.min(Math.max(query.limit || 200, 1), 1000);
         const search = query.search?.trim();
+
+        const allowedDateFields = new Set(["createdAt", "lastLoginAt", "lastSeenAt"]);
+        const dateField = allowedDateFields.has(query.dateField || "")
+            ? (query.dateField as "createdAt" | "lastLoginAt" | "lastSeenAt")
+            : "createdAt";
 
         const where: any = {};
         if (search) {
@@ -282,11 +294,77 @@ export class AdminController {
             ];
         }
 
-        return prisma.user.findMany({
-            where,
-            take: limit,
-            orderBy: { createdAt: "desc" },
+        const now = Date.now();
+        let dateFilter: { gte?: Date; lte?: Date } | null = null;
+
+        if (query.range === "24h") {
+            dateFilter = { gte: new Date(now - 24 * 60 * 60 * 1000) };
+        } else if (query.range === "7d") {
+            dateFilter = { gte: new Date(now - 7 * 24 * 60 * 60 * 1000) };
+        } else if (query.range === "30d") {
+            dateFilter = { gte: new Date(now - 30 * 24 * 60 * 60 * 1000) };
+        } else if (query.range === "custom") {
+            const custom: { gte?: Date; lte?: Date } = {};
+            if (query.startDate) {
+                const start = new Date(`${query.startDate}T00:00:00.000`);
+                if (!Number.isNaN(start.getTime())) custom.gte = start;
+            }
+            if (query.endDate) {
+                const end = new Date(`${query.endDate}T23:59:59.999`);
+                if (!Number.isNaN(end.getTime())) custom.lte = end;
+            }
+            if (custom.gte || custom.lte) {
+                dateFilter = custom;
+            }
+        }
+
+        if (dateFilter) {
+            where[dateField] = dateFilter;
+        }
+
+        const orderBy: any =
+            dateField === "createdAt"
+                ? { createdAt: "desc" }
+                : [{ [dateField]: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }];
+
+        const [users, total] = await Promise.all([
+            prisma.user.findMany({
+                where,
+                take: limit,
+                orderBy,
+                select: {
+                    id: true,
+                    username: true,
+                    email: true,
+                    primaryEmail: true,
+                    userType: true,
+                    platformCode: true,
+                    institutionName: true,
+                    rating: true,
+                    wins: true,
+                    losses: true,
+                    createdAt: true,
+                    lastLoginAt: true,
+                    lastSeenAt: true,
+                },
+            }),
+            prisma.user.count({ where }),
+        ]);
+
+        const enrichedUsers = users.map((u) => {
+            const sock = connectionManager.userSockets.get(u.id);
+            const isOnline = Boolean(sock && sock.readyState === 1);
+            return {
+                ...u,
+                isOnline,
+                lastSeenAt: isOnline ? new Date().toISOString() : u.lastSeenAt,
+            };
         });
+
+        return {
+            users: enrichedUsers,
+            total,
+        };
     }
 
     async getAuditLogs(query: { category?: string; severity?: string; method?: string; limit?: number; search?: string }) {

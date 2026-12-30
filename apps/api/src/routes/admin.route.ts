@@ -81,7 +81,11 @@ export async function adminRoutes(app: FastifyInstance) {
         const query = request.query as any;
         return controller.listPlatformUsers({
             search: query.search,
-            limit: query.limit ? parseInt(query.limit, 10) : 50,
+            limit: query.limit ? parseInt(query.limit, 10) : 200,
+            dateField: query.dateField,
+            range: query.range,
+            startDate: query.startDate,
+            endDate: query.endDate,
         });
     });
 

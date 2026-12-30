@@ -327,29 +327,65 @@ export class AdminController {
                 ? { createdAt: "desc" }
                 : [{ [dateField]: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }];
 
-        const [users, total] = await Promise.all([
-            prisma.user.findMany({
-                where,
-                take: limit,
-                orderBy,
-                select: {
-                    id: true,
-                    username: true,
-                    email: true,
-                    primaryEmail: true,
-                    userType: true,
-                    platformCode: true,
-                    institutionName: true,
-                    rating: true,
-                    wins: true,
-                    losses: true,
-                    createdAt: true,
-                    lastLoginAt: true,
-                    lastSeenAt: true,
-                },
-            }),
-            prisma.user.count({ where }),
-        ]);
+        let users: any[] = [];
+        let total = 0;
+
+        try {
+            const [rows, count] = await Promise.all([
+                prisma.user.findMany({
+                    where,
+                    take: limit,
+                    orderBy,
+                    select: {
+                        id: true,
+                        username: true,
+                        email: true,
+                        primaryEmail: true,
+                        userType: true,
+                        platformCode: true,
+                        institutionName: true,
+                        rating: true,
+                        wins: true,
+                        losses: true,
+                        createdAt: true,
+                        lastLoginAt: true,
+                        lastSeenAt: true,
+                    },
+                }),
+                prisma.user.count({ where }),
+            ]);
+            users = rows;
+            total = count;
+        } catch (err: any) {
+            // Fallback if lastLoginAt/lastSeenAt columns are not yet pushed to DB
+            const fallbackWhere = { ...where };
+            if (dateField !== "createdAt") {
+                delete fallbackWhere[dateField];
+            }
+            const [rows, count] = await Promise.all([
+                prisma.user.findMany({
+                    where: fallbackWhere,
+                    take: limit,
+                    orderBy: { createdAt: "desc" },
+                    select: {
+                        id: true,
+                        username: true,
+                        email: true,
+                        primaryEmail: true,
+                        userType: true,
+                        platformCode: true,
+                        institutionName: true,
+                        rating: true,
+                        wins: true,
+                        losses: true,
+                        createdAt: true,
+                    },
+                }),
+                prisma.user.count({ where: fallbackWhere }),
+            ]);
+            users = rows;
+            total = count;
+        }
 
         const enrichedUsers = users.map((u) => {
             const sock = connectionManager.userSockets.get(u.id);

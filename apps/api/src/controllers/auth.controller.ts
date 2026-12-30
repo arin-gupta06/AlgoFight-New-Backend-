@@ -228,13 +228,17 @@ export class AuthController {
         }
 
         const now = new Date();
-        user = await (prisma.user as any).update({
-            where: { id: user.id },
-            data: {
-                lastLoginAt: now,
-                lastSeenAt: now,
-            },
-        });
+        try {
+            user = await (prisma.user as any).update({
+                where: { id: user.id },
+                data: {
+                    lastLoginAt: now,
+                    lastSeenAt: now,
+                },
+            });
+        } catch (activityErr: any) {
+            logger.warn({ userId: user.id, err: activityErr?.message }, "Skipping lastLoginAt/lastSeenAt update (run prisma db push if columns are missing)");
+        }
 
         const isAdmin = isAdminEmail(user.email);
         const session = await userSessionStore.createSession({
@@ -321,13 +325,17 @@ export class AuthController {
         }
 
         const now = new Date();
-        await prisma.user.update({
-            where: { id: user.id },
-            data: {
-                lastLoginAt: now,
-                lastSeenAt: now,
-            },
-        });
+        try {
+            await prisma.user.update({
+                where: { id: user.id },
+                data: {
+                    lastLoginAt: now,
+                    lastSeenAt: now,
+                },
+            });
+        } catch (activityErr: any) {
+            logger.warn({ userId: user.id, err: activityErr?.message }, "Skipping lastLoginAt/lastSeenAt update");
+        }
 
         const isAdmin = isAdminEmail(user.email);
         const session = await userSessionStore.createSession({
@@ -481,10 +489,21 @@ export class AuthController {
                 enrollmentNumber: finalManualEnrollment ? finalManualEnrollment.toUpperCase() : null,
                 platformCode,
                 studentIdentityMetadata,
-                lastLoginAt: new Date(),
-                lastSeenAt: new Date(),
             },
         });
+
+        const now = new Date();
+        try {
+            await (prisma.user as any).update({
+                where: { id: user.id },
+                data: {
+                    lastLoginAt: now,
+                    lastSeenAt: now,
+                },
+            });
+        } catch (activityErr: any) {
+            logger.warn({ userId: user.id, err: activityErr?.message }, "Skipping lastLoginAt/lastSeenAt update on signup");
+        }
 
         const isAdmin = isAdminEmail(user.email);
         const session = await userSessionStore.createSession({
